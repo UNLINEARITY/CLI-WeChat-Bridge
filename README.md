@@ -420,6 +420,7 @@ OpenCode 模式下，微信、企业微信和 Telegram 侧都支持 `/new` 或 `
 | 指令 | 适用范围 | 行为 |
 | --- | --- | --- |
 | 普通文本 | 直接启动、daemon | 发送到当前活动会话 |
+| `/help` | 直接启动、daemon | 查看运行中的桥接所支持的全部聊天指令及适用条件，同时显示当前模式和目标 CLI |
 | `/codex [prompt]` | daemon | 切换到 Codex；可选 prompt 在切换成功后转发 |
 | `/claude [prompt]` | daemon | 切换到 Claude Code；可选 prompt 在切换成功后转发 |
 | `/opencode [prompt]` | daemon | 切换到 OpenCode；可选 prompt 在切换成功后转发 |
