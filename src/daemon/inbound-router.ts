@@ -37,6 +37,7 @@ import type { DaemonForwardInputResult, DaemonRequest } from "./daemon-link.ts";
 import {
   parseDaemonSwitchCommand,
   parseDaemonSwitchDirective,
+  formatDaemonHelp,
   formatNoActiveAdapterMessage,
   formatDaemonSwitchResultDetail,
 } from "./daemon-commands.ts";
@@ -502,17 +503,28 @@ export class InboundRouter {
       return;
     }
 
+    const slots = this.host.slotManager;
     const pinned = this.pinnedSlot;
-    if (!addressedSlot && pinned && this.host.slotManager.getSlot(pinned.cwd, pinned.adapter, pinned.instance) !== pinned) {
+    const stalePin = !addressedSlot && pinned && slots.getSlot(pinned.cwd, pinned.adapter, pinned.instance) !== pinned;
+    let slot = addressedSlot ?? (stalePin ? null : pinned) ?? slots.getActiveSlot();
+    const command = slot ? parseControlCommand(message.text, {
+      adapter: slot.adapter,
+      hasPendingConfirmation: slot.pendingConfirmations.length > 0,
+      hasPendingUserInput: Boolean(slot.pendingUserInput),
+    }) : parseBridgeControlCommand(message.text);
+
+    if (command?.type === "help") {
+      await this.host.queueMessage(message.senderId, formatDaemonHelp(slots.mode.kind, slot?.adapter));
+      return;
+    }
+    if (stalePin) {
       this.pinnedSlot = null;
       await this.host.queueMessage(message.senderId, t("daemon.pin.closed"));
       return;
     }
-    let slot = addressedSlot ?? pinned ?? this.host.slotManager.getActiveSlot();
     if (!slot) {
       // Approvals and answers also work without a current terminal: the
       // request may be waiting in another workspace.
-      const command = parseBridgeControlCommand(message.text);
       if (command && ["confirm", "deny", "answer"].includes(command.type)) {
         await this.host.controls.handleSystemCommand(message, null, command);
         return;
@@ -601,11 +613,6 @@ export class InboundRouter {
       }
     };
 
-    const command = parseControlCommand(message.text, {
-      adapter: slot.adapter,
-      hasPendingConfirmation: slot.pendingConfirmations.length > 0,
-      hasPendingUserInput: Boolean(slot.pendingUserInput),
-    });
     const slotState = slot.runtime.getState();
     if (
       command ||

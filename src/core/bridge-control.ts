@@ -5,6 +5,7 @@
 // must be released under AGPL-3.0-or-later with full source code; see
 // LICENSE.txt. Network services built on it must offer source to users.
 export type BridgeControlCommand =
+  | { type: "help" }
   | { type: "language"; target?: string }
   | { type: "status" }
   | { type: "resume"; target?: string }
@@ -54,6 +55,8 @@ export function parseBridgeControlCommand(
   const argument = rest.join(" ").trim();
 
   switch (command) {
+    case "/help":
+      return argument ? null : { type: "help" };
     case "/lang":
     case "/language":
       return { type: "language", target: argument || undefined };

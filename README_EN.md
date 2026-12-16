@@ -420,6 +420,7 @@ These commands work with WeChat, WeCom, and Telegram. Ordinary text is sent to t
 | Command | Scope | Behavior |
 | --- | --- | --- |
 | Ordinary text | Direct launch, daemon | Send to the active session |
+| `/help` | Direct launch, daemon | Show every chat command supported by the running bridge, its requirements, the current mode, and the target CLI |
 | `/codex [prompt]` | Daemon | Switch to Codex and optionally forward a prompt |
 | `/claude [prompt]` | Daemon | Switch to Claude Code and optionally forward a prompt |
 | `/opencode [prompt]` | Daemon | Switch to OpenCode and optionally forward a prompt |
