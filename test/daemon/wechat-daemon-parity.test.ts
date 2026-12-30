@@ -909,6 +909,138 @@ describe("progressive bridge modes", () => {
   });
 });
 
+describe("/help", () => {
+  function listedCommands(help: string): Set<string> {
+    return new Set(help.match(/\/[\da-z-]+/g));
+  }
+
+  test("lists all bridge chat commands and their requirements before a window opens", async () => {
+    const env = new Env();
+    const daemon = env.buildDaemon();
+
+    await send(daemon, "  /HeLp  ");
+
+    expect(env.texts()).toHaveLength(1);
+    const help = env.texts()[0]!;
+    expect(help).toContain("Bridge commands · no CLI open");
+    expect(help).not.toContain("Target CLI");
+    const commands = new Set([
+      "/help", "/lang", "/language", "/status", "/daemon-stop",
+      "/codex", "/claude", "/opencode", "/pi", "/cd", "/all", "/open", "/1", "/2", "/pin", "/unpin",
+      "/model", "/stop", "/reset", "/resume", "/plan", "/new", "/new-session",
+      "/confirm", "/yes", "/deny", "/no", "/always", "/abort", "/answer", "/auto",
+      "/bindings", "/bind", "/unbind",
+    ]);
+    expect(listedCommands(help)).toEqual(commands);
+    const lines = help.split("\n");
+    expect(lines.find((line) => line.startsWith("/cd "))).toContain("several directories");
+    expect(lines.find((line) => line.startsWith("/plan "))).toContain("Codex, Claude Code, OpenCode");
+    expect(lines.find((line) => /^\/new\b/.test(line))).toContain("OpenCode or Pi");
+    expect(help).toContain("reply confirm or yes");
+    expect(help).toContain("reply deny or no");
+    expect(help).toContain("/answer 1=Yes; 2=1,2");
+
+    setLocale("zh");
+    await send(daemon, "/help");
+
+    const chineseHelp = env.texts().at(-1)!;
+    expect(chineseHelp).toContain("桥接指令");
+    expect(listedCommands(chineseHelp)).toEqual(commands);
+    expect(daemon.getStatus().mode).toBe("none");
+    expect(env.created).toEqual([]);
+    expect(env.opened).toEqual([]);
+  });
+
+  test("still requires the authorized operator", async () => {
+    const env = new Env();
+    const daemon = env.buildDaemon();
+
+    await send(daemon, "/help", "stranger");
+
+    expect(env.wechat.sent).toHaveLength(1);
+    expect(env.wechat.sent[0]).toMatchObject({ recipientId: "stranger" });
+    expect(env.texts()[0]).toContain("Unauthorized");
+    expect(env.texts()[0]).not.toContain("Bridge commands");
+  });
+
+  test.each(["busy", "awaiting_approval", "awaiting_input"] as const)("replies while the runtime is %s and preserves the next action", async (status) => {
+    const env = new Env();
+    const daemon = env.buildDaemon();
+    await send(daemon, "/claude");
+    const runtime = env.latest();
+    runtime.state = { ...runtime.state, status };
+    if (status === "awaiting_approval") {
+      runtime.state.pendingApproval = approvalRequest;
+      runtime.emit(event("approval_required", { request: approvalRequest }));
+    }
+    if (status === "awaiting_input") {
+      runtime.state.pendingUserInput = questionRequest;
+      runtime.emit(event("user_input_required", { request: questionRequest }));
+    }
+    await tick(20);
+    env.wechat.sent.length = 0;
+
+    await send(daemon, "/help");
+
+    expect(env.texts()).toHaveLength(1);
+    expect(env.texts()[0]).toContain("Bridge commands");
+    expect(runtime.inputs).toEqual([]);
+    expect(runtime.approvals).toEqual([]);
+    expect(runtime.answers).toEqual([]);
+    expect(runtime.state.status).toBe(status);
+
+    if (status === "awaiting_approval") {
+      await send(daemon, "/confirm");
+      expect(runtime.approvals).toEqual(["confirm"]);
+    } else if (status === "awaiting_input") {
+      await send(daemon, "/answer staging");
+      expect(runtime.answers).toEqual([{ env: ["staging"] }]);
+    } else {
+      runtime.state = { ...runtime.state, status: "idle" };
+      await send(daemon, "Continue the task");
+      expect(runtime.inputs).toEqual(["Continue the task"]);
+    }
+  });
+
+  test("reports the bridge mode and target CLI while keeping the full command list", async () => {
+    const env = new Env();
+    const daemon = env.buildDaemon();
+    await send(daemon, "/pi");
+
+    await send(daemon, "/help");
+    const single = env.texts().at(-1)!;
+    expect(single).toContain("Bridge commands · single bridge");
+    expect(single).toContain("Target CLI · pi");
+    const commands = listedCommands(single);
+
+    await send(daemon, "/open");
+    await send(daemon, "/help");
+    const instances = env.texts().at(-1)!;
+    expect(instances).toContain("Bridge commands · several windows of one CLI");
+    expect(instances).toContain("Target CLI · pi");
+    expect(listedCommands(instances)).toEqual(commands);
+
+    const secondPi = env.latest();
+    await send(daemon, "/2 /help");
+    expect(env.texts().at(-1)).toBe(instances);
+    expect(secondPi.inputs).toEqual([]);
+    windowClosed(secondPi);
+    await tick(20);
+    await send(daemon, "/codex");
+    await send(daemon, "/help");
+    const adapters = env.texts().at(-1)!;
+    expect(adapters).toContain("Bridge commands · several CLIs");
+    expect(adapters).toContain("Target CLI · codex");
+    expect(listedCommands(adapters)).toEqual(commands);
+
+    await openWorkspaceSlot(daemon, OTHER_CWD, "codex");
+    await send(daemon, "/help");
+    const workspaces = env.texts().at(-1)!;
+    expect(workspaces).toContain("Bridge commands · several directories");
+    expect(listedCommands(workspaces)).toEqual(commands);
+  });
+});
+
 describe("remote commands per bridge mode", () => {
   test("/open in a single bridge opens a numbered window and moves to multi-instance mode", async () => {
     const env = new Env();

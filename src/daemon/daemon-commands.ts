@@ -13,6 +13,7 @@ import { getBridgeChannelDisplayName, isBridgeChannelId } from "../core/channel-
 import type { DaemonAdapterKind, DaemonStatus } from "./daemon-link.ts";
 import { DAEMON_ADAPTERS, isDaemonAdapterKind } from "./daemon-shared.ts";
 import { isSameWorkspace, slotName, workspaceLabels } from "./daemon-slot.ts";
+import type { BridgeModeKind } from "./bridge-mode.ts";
 
 export type DaemonCliOptions = {
   cwd: string;
@@ -50,6 +51,7 @@ export function parseDaemonCliArgs(argv: string[]): DaemonCliOptions {
           "",
           `Keeps one ${channelDisplayName} connection alive and switches between Codex, Claude Code, OpenCode, and Pi.`,
           `Send /codex, /claude, /opencode, or /pi in ${channelDisplayName} to switch the active terminal.`,
+          `Send /help in ${channelDisplayName} to see the available bridge commands.`,
           "",
         ].join("\n"),
       );
@@ -189,6 +191,48 @@ export function resolveDaemonSessionStartMode(params: {
 
 export function formatNoActiveAdapterMessage(): string {
   return t("daemon.noActiveAdapter");
+}
+
+export function formatDaemonHelp(mode: BridgeModeKind, adapter?: DaemonAdapterKind): string {
+  return [
+    t("daemon.help.title", { mode: t(`status.mode.${mode}`) }),
+    ...(adapter ? [t("daemon.help.target", { adapter })] : []),
+    "",
+    t("daemon.help.windows"),
+    t("daemon.help.switch", { commands: DAEMON_ADAPTERS.map((kind) => `/${kind}`).join(", ") }),
+    t("daemon.help.status"),
+    t("daemon.help.cd"),
+    t("daemon.help.all"),
+    t("daemon.help.open"),
+    t("daemon.help.instance"),
+    t("daemon.help.pin"),
+    t("daemon.help.unpin"),
+    "",
+    t("daemon.help.session"),
+    t("daemon.help.model"),
+    t("daemon.help.resume"),
+    t("daemon.help.new"),
+    t("daemon.help.plan"),
+    t("daemon.help.stop"),
+    t("daemon.help.reset"),
+    "",
+    t("daemon.help.prompts"),
+    t("daemon.help.confirm"),
+    t("daemon.help.deny"),
+    t("daemon.help.always"),
+    t("daemon.help.abort"),
+    t("daemon.help.auto"),
+    t("daemon.help.answer"),
+    t("daemon.help.answerExamples"),
+    "",
+    t("daemon.help.settings"),
+    t("daemon.help.help"),
+    t("daemon.help.language"),
+    t("daemon.help.bindings"),
+    t("daemon.help.bind"),
+    t("daemon.help.unbind"),
+    t("daemon.help.daemonStop"),
+  ].join("\n");
 }
 
 export function formatDaemonSwitchResultDetail(result: {
